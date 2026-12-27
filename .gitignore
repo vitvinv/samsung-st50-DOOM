@@ -1,0 +1,26 @@
+# Binaries and third-party originals are kept local only, never committed
+*.bin
+*.fw
+*.zip
+*.exe
+*.iso
+*.pdf
+firmware/
+siblings/
+/tools/*
+!/tools/*.py
+manuals/
+originals/
+wayback/
+*.elf
+work/
+payload/build/
+*.wad
+work/doomgeneric_src/
+# Samsung manual texts, firmware strings, a saved web page, tool caches
+notes/*.txt
+notes/servicemanual/
+notes/ST500_service_manual*
+reference/jam1_*
+.zword/
+*.7z

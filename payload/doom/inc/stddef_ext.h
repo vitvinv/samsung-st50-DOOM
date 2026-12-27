@@ -1,0 +1,10 @@
+#ifndef EXT_TYPES_H
+#define EXT_TYPES_H
+#include <stddef.h>
+#include <stdint.h>
+typedef long ssize_t;
+typedef long off_t;
+typedef long time_t;
+typedef unsigned int mode_t;
+typedef int pid_t;
+#endif
