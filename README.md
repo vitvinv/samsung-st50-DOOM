@@ -1,24 +1,43 @@
-
-
-https://github.com/user-attachments/assets/b930b55d-13a4-488a-9526-592b595d0afb
-
-
-
-https://github.com/user-attachments/assets/4e8b2898-931e-4846-bd67-7f799274a44b
-
-
-
-https://github.com/user-attachments/assets/9b534419-f746-4cdc-a2b8-6832c642d92b
-
-
-
-https://github.com/user-attachments/assets/daa36d00-f835-4c05-b048-d5a83989d6e1
-
 # Doom on a Samsung ST50 camera
 
 The Samsung ST50 (sold as the TL100 in the US) is a 12-megapixel compact camera from 2009. This repository has the code that makes it run Doom, and a Doom status bar for normal shooting.
 
 Everything below works on one real camera with firmware 01.0630C. I have not tried any other unit or firmware version.
+
+<table>
+<tr>
+<td width="50%">
+
+Switching on and bringing up the status bar
+
+https://github.com/user-attachments/assets/b930b55d-13a4-488a-9526-592b595d0afb
+
+</td>
+<td width="50%">
+
+Doom on the camera: shotgun against imps
+
+https://github.com/user-attachments/assets/daa36d00-f835-4c05-b048-d5a83989d6e1
+
+</td>
+</tr>
+<tr>
+<td width="50%">
+
+Video shot on the camera: a rave
+
+https://github.com/user-attachments/assets/9b534419-f746-4cdc-a2b8-6832c642d92b
+
+</td>
+<td width="50%">
+
+Video shot on the camera: a road at night
+
+https://github.com/user-attachments/assets/4e8b2898-931e-4846-bd67-7f799274a44b
+
+</td>
+</tr>
+</table>
 
 ## What it does
 
