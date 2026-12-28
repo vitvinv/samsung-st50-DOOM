@@ -127,3 +127,11 @@ For a while Doom switched the camera off after a few minutes, each time at a dif
 ## Legal
 
 This is a hobby project and has nothing to do with Samsung or id Software. The repository has no Samsung firmware, no manuals and no Doom game data. doomgeneric is under the GPL, version 2, and that covers the patch and any Doom binary you build with it.
+
+https://github.com/user-attachments/assets/a609a89b-0067-45f5-b075-3f9b8dd794cf
+
+
+
+https://github.com/user-attachments/assets/80d37c09-d819-4a40-ab9b-81358331d7ff
+
+
