@@ -227,18 +227,35 @@ def movie(post):
     mu.emu_start(post, FAKE, count=50000000)
     return bytes(mu.mem_read(FR, 947200))
 blank = b'\x55' * 947200
+def movie_look():                                         # of the frame just stamped, as bake_face() in payload/hud.c picks it
+    k = (r32(0x80410000 + SY['n_movie']) - 1) // 30
+    return (0, 1, 0, 2)[((k * 1103515245 + 12345) & 0xffffffff) >> 16 & 3]
+def movie_model():                                        # the movie has its own glances: the face of the picture is replaced
+    global idx
+    was, health = idx, shown_now()[1]
+    if health >= 10:
+        im = bytearray(idx); x, y, w, h = FIELDS[3]; o = sum(f[2] * f[3] for f in FIELDS[:3]); at = 2480 + 744 * ((100 - health) * 5 // 101 * 3 + movie_look())
+        for r in range(h): im[(y + r) * HW + x:(y + r) * HW + x + w] = bytes(gl[at + r * w + c] or bg[o + r * w + c] for c in range(w))
+        idx = bytes(im)
+    out = model(800, 592, 800); idx = was
+    return out
 post = register(0); mu.mem_write(PL, b'\0' * (HH * 960)); mu.mem_write(ph(0x8082c408), struct.pack('<H', 0x2061))   # plane wiped by the recording screen: still stamped
-frame(); out = movie(post); assert out == model(800, 592, 800), 'movie frame differs from the model'; assert dated == []
+frame(); out = movie(post); assert out == movie_model(), 'movie frame differs from the model'; assert dated == []
 assert r32(0x80410000 + SY['movie_ready']) == 1
 Image.fromarray(np.frombuffer(out, np.uint8).reshape(592, 1600)[:, 0::2]).save('work/hud/emu_movie_luma.png')
 frame(640, 480); assert movie(post) == blank, 'unverified movie size must be left alone'
 w32(0x80410000 + SY['state'], 1); frame(); assert movie(post) == blank and dated == [], 'HUD switched off: no stamp'
 post = register(1); frame(); assert movie(post) == blank and dated == [MC], 'date setting on, HUD off: only the camera date'
-w32(0x80410000 + SY['state'], 4); frame(); assert movie(post) == model(800, 592, 800) and dated == [MC], 'date setting on, HUD on (a DISP press is being handled): both'
+w32(0x80410000 + SY['state'], 4); frame(); assert movie(post) == movie_model() and dated == [MC], 'date setting on, HUD on (a DISP press is being handled): both'
 w32(0x80410000 + SY['state'], 3)
 assert r32(0x80410000 + SY['n_movie']) == 2 and r32(0x80410000 + SY['n_movie_calls']) == 5
 files.pop('I:\\HUDLOG.TXT', None); call(CAVE); assert 'I:\\HUDLOG.TXT' not in files, 'card write while recording'
 mu.mem_write(ph(0x8082c408), struct.pack('<H', 0x2010)); call(CAVE); line = files['I:\\HUDLOG.TXT']; print(line.decode().rstrip()); assert len(line) == 261 and b'movie 2/5 800x592' in line and b'skip state 2 ptr 0 frame 1 a1800000' in line, line
+seen = set(); w32(0x80410000 + SY['state'], 3)
+for n in range(0, 360, 30):
+    w32(0x80410000 + SY['n_movie'], n); frame(); assert movie(post) == movie_model(), 'glance at frame %d' % n; seen.add(movie_look())
+assert seen == {0, 1, 2}, seen
+w32(0x80410000 + SY['n_movie'], 2); w32(0x80410000 + SY['state'], 2)
 print('MOVIE OK')
 
 # --- live values: ammo = shots left, health = battery; redrawn in idle live view only, then used by the screen and the movie
@@ -258,7 +275,17 @@ plane = bytes(mu.mem_read(PL, HH * 960))
 for x, y, w, h in FIELDS:
     for r in range(y, y + h):
         for c in range(x, x + w): assert plane[r * 960 + 3 * c] == (23 + idx[r * HW + c] if idx[r * HW + c] else 0), 'screen field not repainted'
-frame(); assert movie(post) == model(800, 592, 800), 'movie table not rebuilt for the new values'
+frame(); assert movie(post) == movie_model(), 'movie table not rebuilt for the new values'
+# the face on the screen glances while recording, leaves a camera widget (colour 3) alone and goes back to the picture's face afterwards
+def screen_is(look):
+    x, y, w, h = FIELDS[3]; im = expected(7, 66, look=look); p = bytes(mu.mem_read(PL, HH * 960))
+    return all(p[r * 960 + 3 * c:r * 960 + 3 * c + 3] == (b'\3' * 3 if (r, c) == WIDGET else bytes([23 + im[r * HW + c]]) * 3) for r in range(y, y + h) for c in range(x, x + w))
+WIDGET = (FIELDS[3][1] + 9, FIELDS[3][0] + 9); at = PL + WIDGET[0] * 960 + 3 * WIDGET[1]; keep = bytes(mu.mem_read(at, 3)), r32(0x80410000 + SY['n_movie'])
+mu.mem_write(at, b'\3' * 3); mu.mem_write(ph(0x8082c408), struct.pack('<H', 0x2061)); seen = set()
+for n in range(1, 361, 30): w32(0x80410000 + SY['n_movie'], n); ticks(4); assert screen_is(movie_look()), 'screen face at frame %d' % n; seen.add(movie_look())
+assert seen == {0, 1, 2} and picture() == idx, seen
+mu.mem_write(ph(0x8082c408), struct.pack('<H', 0x2010)); ticks(4); assert screen_is(shown_now()[11]), 'screen face after a take'
+mu.mem_write(at, keep[0]); w32(0x80410000 + SY['n_movie'], keep[1]); ticks(20); print('GLANCE OK')
 w32(SHOTS, 5000)
 for v, n, want in ((0xd8, 1200, 66), (0xd2, 1200, 33), (0, 50, 33), (0xcd, 1200, 10), (0xc2, 1200, 0), (0xb0, 100, 0)):   # noise is not shown, no sample changes nothing
     adc(v); ticks(n); assert picture() == expected(999, want), 'battery adc %x' % v
@@ -276,7 +303,7 @@ for bv, armor, mode, arms, setting, keys, clock in (
     setup(bv, mode, setting, clock); movie_mode = mode in (4, 7)
     idx = expected(590 // 60 if movie_mode else 590, full[0], 0, armor, arms, None, None, (clock[2], clock[1], clock[3], clock[4]), keys)
     assert picture() == idx, ('fields', bv, mode, hex(setting), shown_now())
-    frame(); assert movie(post) == model(800, 592, 800), 'movie table not rebuilt'
+    frame(); assert movie(post) == movie_model(), 'movie table not rebuilt'
     if setting == 0x1202: save(idx, 'values')
 looks = set()
 for _ in range(60): ticks(10); looks.add(shown_now()[11])
@@ -288,10 +315,10 @@ adc(0xff); ticks(1200); full = [shown_now()[1]]; w32(SHOTS, 590); setup(0, 0, 0,
 print('FIELDS OK')
 mu.mem_write(ph(0x80410000 + SY['hand']), b'\1'); ticks(20)
 idx = expected(590, full[0], 1); assert idx != expected(590, full[0]) and picture() == idx, 'empty hand not drawn'
-assert r32(0x80410000 + SY['movie_ready']) == 1; frame(); assert movie(post) == model(800, 592, 800), 'movie with the empty hand'
+assert r32(0x80410000 + SY['movie_ready']) == 1; frame(); assert movie(post) == movie_model(), 'movie with the empty hand'
 print('HAND OK')
 LOW = 0x00c00000                                            # a frame below 16 MB: stamped when it is a heap block, whoever allocated it
-for magic, owner, tag, want in ((0xafafafaf, 0x802484a0, 0x114, model(800, 592, 800)), (0xafafafaf, 0x800e3628, 0xf17, model(800, 592, 800)), (0, 0, 0, blank)):
+for magic, owner, tag, want in ((0xafafafaf, 0x802484a0, 0x114, movie_model), (0xafafafaf, 0x800e3628, 0xf17, movie_model), (0, 0, 0, lambda: blank)):
     for i, v in enumerate([magic, owner, tag]): w32(LOW - 32 + 4 * i, v)
-    FR = LOW; frame(); assert movie(post) == want, 'low buffer, tag %x' % tag
+    FR = LOW; frame(); assert movie(post) == want(), 'low buffer, tag %x' % tag
 print('LOW BUFFER OK')

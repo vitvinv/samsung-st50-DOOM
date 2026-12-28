@@ -192,6 +192,38 @@ static void compose(const struct vals *v) {
     sprite(F_FACE, 0, 0, hud_glyph + 2480 + (v->health < 10 ? 15 : (100 - v->health) * 5 / 101 * 3 + v->look) * 744, 24, 31);   /* dead below 10 %: the camera's own low-battery warning is hidden */
     for (int k = 0; k < 3; k++) if (v->keys >> k & 1) sprite(F_KEYS, 0, 10 * k, hud_glyph + 14384 + 35 * k, 7, 5);
 }
+/* While recording nothing is rebuilt, so the face's glances are painted over the stamped face and over the one on the screen, straight from the art. */
+static u32 movie_look(void) {                     /* a new one every 30 stamped frames = 1 s (30 a second are stamped, 20 of them get into the file) */
+    static const u8 looks[4] = {0, 1, 0, 2};
+    return shown.health < 10 ? shown.look : looks[(n_movie / 30 * 1103515245u + 12345) >> 16 & 3];   /* dead: no glances */
+}
+static void screen_face(u32 look) {               /* only over transparent and HUD pixels: the camera's own widgets stay on top */
+    const short *f = hud_field[F_FACE]; u8 *p = plane() + (hud_row0 + f[1]) * 960 + 3 * f[0];
+    const u8 *face = hud_glyph + 2480 + (shown.health < 10 ? 15 : (100 - shown.health) * 5 / 101 * 3 + look) * 744;
+    const u8 *bg = hud_bg; for (int i = 0; i < F_FACE; i++) bg += hud_field[i][2] * hud_field[i][3];
+    for (int y = 0; y < f[3]; y++, p += 960)
+        for (int x = 0; x < f[2]; x++, face++, bg++) {
+            u8 was = p[3 * x + 1], c = (u8)(PAL0 - 1 + (*face ? *face : *bg));
+            if (!was || (was >= PAL0 && was < PAL0 + hud_ncol)) { p[3 * x] = c; p[3 * x + 1] = c; p[3 * x + 2] = c; }
+        }
+}
+static void bake_face(u8 *b) {
+    u32 look = movie_look();
+    if (look == shown.look) return;               /* the run table has already drawn it */
+    const short *f = hud_field[F_FACE];                            /* x 148, 24 wide: frame pixels 370..429, whole words */
+    const u8 *bg = hud_bg; for (int i = 0; i < F_FACE; i++) bg += hud_field[i][2] * hud_field[i][3];
+    const u8 *face = hud_glyph + 2480 + ((100 - shown.health) * 5 / 101 * 3 + look) * 744;
+    u32 yuv[64]; yuv_table(yuv);
+    for (int fy = 0; fy < f[3]; fy++, face += f[2], bg += f[2]) {
+        u32 y0 = (hud_row0 + f[1] + fy) * 592 / 240, y1 = (hud_row0 + f[1] + fy + 1) * 592 / 240;
+        for (u32 at = f[0] * 5 / 4; at < (u32)(f[0] + f[2]) * 5 / 4; at++) {
+            u32 c[2];
+            for (int i = 0; i < 2; i++) { u32 x = (2 * (2 * at + i) + 1) / 5 - f[0]; c[i] = face[x] ? face[x] : bg[x]; }
+            u32 w = (yuv[c[0] - 1] & 0xffffu) | (yuv[c[1] - 1] & 0xffff0000u);
+            for (u32 y = y0; y < y1; y++) ((u32 *)(b + y * 1600))[at] = w;
+        }
+    }
+}
 static void sense(struct vals *v) {
     static const u8 look[4] = {0, 1, 0, 2}; static u32 rnd;
     u32 m = SHOOT_MODE, p = SETTINGS, set = okp(p) ? *(volatile u16 *)(p + 14) : 0;
@@ -286,7 +318,7 @@ void hud_key(u32 m0, u32 param, u32 sp) {
 }
 
 /* ---- periodic hook on the UI event handler entry: re-paint the HUD when the camera wiped it (playback / quick-view return) ---- */
-static u32 tk_n, tk_hid, tk_dirty, tk_mode;
+static u32 tk_n, tk_hid, tk_dirty, tk_mode, tk_look;   /* tk_look: the glance on the screen */
 void tick(u32 m0, u32 param) {
     (void)param;
     if (m0 != 0x600 || (++tk_n & 1)) return;                         /* 10 Hz timer (0x2a00 never arrives in normal mode), look every 2nd tick = 5 Hz */
@@ -298,9 +330,13 @@ void tick(u32 m0, u32 param) {
     int vis = hud_visible(), cx = p[18 * 960 + 60] | p[24 * 960 + 66];   /* cx: a complex/menu screen is up */
     if (tk_n % 10 == 0) tk_dirty |= refresh();                       /* 1 Hz */
     if (vis && !cx && tk_dirty) { for (int f = 0; f < F_WEAPON; f++) paint_rect(1, hud_field[f][0], hud_field[f][1], hud_field[f][2], hud_field[f][3]); tk_dirty = 0; }
-    if (vis && !cx) repair();
+    if (vis && !cx) {
+        u32 look = md == 0x2061 ? movie_look() : shown.look;
+        repair();
+        if (look != tk_look) { screen_face(look); tk_look = look; }
+    }
     if (vis || cx) { tk_hid = 0; return; }
-    if (++tk_hid >= 2) { tk_hid = 0; n_repaint++; paint(1); }         /* hidden for ~0.4 s: stock redraw is done */
+    if (++tk_hid >= 2) { tk_hid = 0; n_repaint++; paint(1); tk_look = shown.look; }         /* hidden for ~0.4 s: stock redraw is done */
 }
 extern void tick_tramp(void);
 /* entered by `j` from 0x805d44a0 (its first word, addiu sp,sp,-0x30, is replaced; the delay slot addiu v0,0x6c00 has run): call tick(a0,a1), then replay the displaced word and resume at 0x805d44a8 */
@@ -372,6 +408,7 @@ void movie_post(u32 ctx) {
     }
     u32 t0 = count();
     bake_movie((u8 *)(0xa0000000u | ph));
+    bake_face((u8 *)(0xa0000000u | ph));
     u32 t = count() - t0;
     if (!cyc_min || t < cyc_min) cyc_min = t;
     if (t > cyc_max) cyc_max = t;

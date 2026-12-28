@@ -37,6 +37,8 @@ Doom runs on the camera itself, at about 10 frames per second on the 320x240 scr
 
 The status bar is a separate program for the normal camera mode. Press DISP until it shows up over the live view, with the pistol or with an empty hand. Ammo is the number of photos left (minutes left in movie mode), health is the battery charge, and the face gets bloodier as the battery drains. The camera draws the bar into the photos and videos you take, so it is there when you copy the files to a computer.
 
+![The status bar with a label for every part](docs/hud-guide.png)
+
 What the status bar does not do yet:
 
 - portrait photos are saved without it
@@ -77,7 +79,7 @@ The camera can show these steps every time it is switched on:
 
 ## Building
 
-The tools are Python scripts. They need `ziglang` (the compiler), `unicorn` (the emulator used by the tests), `pillow` and `numpy`. `restamp_health.py` also needs ffmpeg. Run everything from the repository root. The `work/` folder is ignored by git, so your firmware and WAD stay out of commits.
+The tools are Python scripts. They need `ziglang` (the compiler), `unicorn` (the emulator used by the tests), `pillow` and `numpy`. `restamp_hud.py`, which redraws the bar in a movie already shot, also needs ffmpeg. Run everything from the repository root. The `work/` folder is ignored by git, so your firmware and WAD stay out of commits.
 
 Firmware, from your own stock file:
 

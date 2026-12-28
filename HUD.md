@@ -92,7 +92,7 @@ python -I -X utf8 tools/gen_hud_data.py work/hud payload/build/hud_data.c
 python -I -X utf8 payload/build.py payload/hud.c,payload/build/hud_data.c work/hud/HUD.BIN
 # tests (the arguments are positional)
 python -I -X utf8 tools/test_disp14.py work/ST50_D123/disp15/D123.elf.cave work/hud/HUD.BIN payload/build/HUD.BIN.elf   # expects: BAD FILE OK, OK, TICK OK, BUSY OK
-python -I -X utf8 tools/test_stamp14.py work/ST50_D123/disp15/D123.elf work/hud/HUD.BIN payload/build/HUD.BIN.elf      # expects: OK, BAKE OK, NO-HUD OK, CANVAS OK, MOVIE OK, VALUES OK, FIELDS OK, HAND OK, LOW BUFFER OK
+python -I -X utf8 tools/test_stamp14.py work/ST50_D123/disp15/D123.elf work/hud/HUD.BIN payload/build/HUD.BIN.elf      # expects: OK, BAKE OK, NO-HUD OK, CANVAS OK, MOVIE OK, GLANCE OK, VALUES OK, FIELDS OK, HAND OK, LOW BUFFER OK
 # firmware (only when the cave / table / patched jal sites change; then the user must re-flash)
 python -I -X utf8 tools/make_disp14.py work/ST50_D123/keys/D123.elf work/ST50_D123/disp15/D123.elf
 # deploy a payload-only change: no flash needed
@@ -203,7 +203,7 @@ Use the same technique for any new hook: verify the original word, patch one wor
 - The HUD must be painted after the stock redraw (post-return trampoline) or its top-left pixels are erased.
 - Test-mode-only facts do not transfer to normal mode (30 Hz tick, slice-2 caves, `draw_text`).
 - Compile flags: `-msoft-float -G0 -fno-pic`; no libc; 64-bit division and floating point need helper code (see `payload/doom/libc.c`). Keep payloads small
-  (HUD.BIN is 62 KB; with bss it ends at 0x1d870 of a 0x1e000 limit).
+  (HUD.BIN is 62 KB; with bss it ends at 0x1dd40 of a 0x1e000 limit).
 
 ## 6. Live numbers (2026-12-22, battery source fixed 2026-12-27)
 
@@ -211,7 +211,7 @@ Use the same technique for any new hook: verify the original word, patch one wor
   40-colour palette. Five game colours are fixed in it (yellow of digits and key, blue): too few pixels to win a place, they came out pink and grey.
 - `refresh()` reads shots left `*(u32*)0x8082c19c` (`gsUI.Capture.ulRemain`, written by the live view screen at `0x80648fc8`) and the battery
   (`battery()`, below), redraws the fields in `hud_idx` and rebuilds the movie
-  run table. Called at load, on showing the HUD and once a second from `tick`, **only in idle live view (`0x2010`)**: values are frozen during a video take.
+  run table. Called at load, on showing the HUD and once a second from `tick`, **only in idle live view (`0x2010`)**: values are frozen during a video take; only the face moves there (§6.0).
 - `HUDLOG.TXT` ends with `vals ammo/health adc N icon N mode N bv N set XXXX`. To verify on the camera: the two values against the camera's own counter and battery icon.
 
 Movie mode (mode byte `0x8082c410` = 4 or 7): `0x8082c19c` is not a shot count but the seconds of recording left (the stock screen formats it as
@@ -225,8 +225,8 @@ Stock blocks that repeat the HUD are hidden while it is up (2026-12-27, confirme
 fuller than the number), photo count (0x41d) and movie time left (0x29a). Every show/hide of a layout goes through `0x805dcb74(id, on, x, y)`; `block_install()` patches
 its first two words in RAM and `block_on()` turns `on` off for these ids in live view and recording (the movie time only in idle live view; not in playback). `blocks()` lets
 the camera draw them again when the HUD comes or goes: `0x805e6ae4` time, `0x805f4674` count, `0x80607a58` battery. The low-battery warning icon is hidden with the battery.
-Old photos and movies: neither the EXIF/MakerNote/APP15 data nor the AVI headers hold a battery value. `tools/restamp_health.py in.AVI out.AVI first% last%` replaces the
-stamped number and face on the PC; the percent must come from elsewhere (2026-12-27: SDC17809..17842 estimated from the shooting times, 100 % at 17808, 30 % at the end).
+Old photos and movies: neither the EXIF/MakerNote/APP15 data nor the AVI headers hold a battery value. `tools/restamp_hud.py in.AVI out.AVI health=N armor=N ...` redraws the
+whole bar on the PC; the values must come from elsewhere (2026-12-27: SDC17809..17842 estimated from the shooting times, 100 % at 17808, 30 % at the end).
 The camera clock runs about 3 h ahead of the PC (file times on the card).
 
 ### 6.0 The other fields (2026-12-27; checked against the EXIF of SDC17843..17847; ARMOR following the light seen by the user on the camera; ARMS 2, 5, 6 and the dead face: emulator only)
@@ -238,9 +238,9 @@ The camera clock runs about 3 h ahead of the PC (file times on the card).
 | keys | blue macro, yellow flash, red self-timer | settings block `*(u32*)0x8082cbb8`, halfword +0xe: bits 12-15 focus, 0-3 flash, 8-11 timer. Blue = focus 1 or 2, the rule of the stock macro icon (`0x805f32c8`; 0 normal, 8 infinity); the others when not 0 (flash 0 = off) |
 | SHEL a / b | photos / videos since the HUD was loaded (first DISP press) | `n_photo_calls`, `n_video` (mode becomes 0x2061) |
 | RCKT, CELL | day / month, hour / minute | `0x8007e5e8(7 pointers)`. **`0x80619a08` SETS the clock, never call it** (`0x80619a44` is the camera's getter, it corrects a bad year) |
-| face | glances left and right at random, dead below 10 % battery | the camera's low-battery warning is hidden, this replaces it |
+| face | glances left and right at random, dead below 10 % battery. While recording `bake_face()` paints a new glance over the stamped face every 30 stamped frames, about 1 s (seen on camera 2026-12-29 in SDC17853, then still every 20 frames), and `screen_face()` paints the same glance on the screen (both seen on camera 2026-12-29, SDC17855; stamp cost 618058-1062010 ticks in `HUDLOG.TXT`, 628608-1082539 before the screen face) | the camera's low-battery warning is hidden, this replaces it |
 
-`tick()` does not redraw for 2 s after the mode was not `0x2010`: the last frames of a take may still be stamped. Memory: bss end 0x1d800 of the allowed 0x1e000, so new
+`tick()` does not redraw for 2 s after the mode was not `0x2010`: the last frames of a take may still be stamped. Memory: bss end 0x1dd40 of the allowed 0x1e000, so new
 art needs room first; the two weapons are swapped in place (`hud_weapon` holds the one not shown). Movie table: 10054 runs of 11000 for the busiest picture.
 
 ### 6.1 Not done: HUD on after power-on
